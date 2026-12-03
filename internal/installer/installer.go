@@ -4,12 +4,12 @@ import (
 	"archive/zip"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"mmcli/internal/config"
+	"mmcli/internal/pkgarchive"
 	"mmcli/internal/thunderstore"
 )
 
@@ -374,59 +374,19 @@ func downloadAndExtract(paths config.Paths, cfg config.Config, pkg *thunderstore
 	}
 
 	ver := pkg.Versions[0]
-	zipPath, err := downloadMod(paths, pkg.Owner, pkg.Name, ver.VersionNumber, ver.DownloadURL)
+	archive, file, err := pkgarchive.Download(ver.DownloadURL)
 	if err != nil {
 		return nil, err
 	}
-
-	return extractMod(paths, cfg, pkg.Owner, pkg.Name, zipPath)
-}
-
-func downloadMod(paths config.Paths, owner, name, version, downloadURL string) (string, error) {
-	os.MkdirAll(paths.CacheDir, 0755)
-	filename := fmt.Sprintf("%s-%s-%s.zip", owner, name, version)
-	zipPath := filepath.Join(paths.CacheDir, filename)
-
-	// Skip if cached
-	if _, err := os.Stat(zipPath); err == nil {
-		return zipPath, nil
-	}
-
-	resp, err := http.Get(downloadURL)
-	if err != nil {
-		return "", fmt.Errorf("download failed: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != 200 {
-		return "", fmt.Errorf("download returned HTTP %d", resp.StatusCode)
-	}
-
-	f, err := os.Create(zipPath)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-
-	if _, err := io.Copy(f, resp.Body); err != nil {
-		os.Remove(zipPath)
-		return "", err
-	}
-
-	return zipPath, nil
+	defer file.Close()
+	return extractMod(paths, cfg, pkg.Owner, pkg.Name, archive)
 }
 
 // extractMod extracts a mod zip using r2modman-compatible override folder rules.
 // Recognized override folders (plugins/, patchers/, monomod/, core/, config/) route
 // files to the corresponding BepInEx subdirectory. Files not in any override folder
 // default to plugins/<Author-Name>/. Subdirectory structure is preserved.
-func extractMod(paths config.Paths, cfg config.Config, owner, name, zipPath string) ([]string, error) {
-	r, err := zip.OpenReader(zipPath)
-	if err != nil {
-		return nil, fmt.Errorf("failed to open zip: %w", err)
-	}
-	defer r.Close()
-
+func extractMod(paths config.Paths, cfg config.Config, owner, name string, r *zip.Reader) ([]string, error) {
 	modSubdir := fmt.Sprintf("%s-%s", owner, name)
 	profile := cfg.ActiveProfile
 
