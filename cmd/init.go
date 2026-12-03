@@ -11,6 +11,7 @@ import (
 
 	"mmcli/internal/bepinex"
 	"mmcli/internal/config"
+	"mmcli/internal/pkgarchive"
 	"mmcli/internal/profile"
 )
 
@@ -63,7 +64,7 @@ func runInit(cmd *cobra.Command, args []string) error {
 
 	// Create directory structure
 	fmt.Print("Creating mmcli directories... ")
-	for _, dir := range []string{paths.ConfigDir, paths.CacheDir, paths.ProfilesDir} {
+	for _, dir := range []string{paths.ConfigDir, paths.ProfilesDir} {
 		if err := os.MkdirAll(dir, 0755); err != nil {
 			fmt.Println("\033[31mfailed\033[0m")
 			return fmt.Errorf("failed to create %s: %w", dir, err)
@@ -81,12 +82,14 @@ func runInit(cmd *cobra.Command, args []string) error {
 	fmt.Printf("\033[32mv%s\033[0m\n", version)
 
 	fmt.Print("Downloading BepInEx... ")
-	zipPath, err := bepinex.Download(paths, downloadURL, version)
+	archive, file, err := pkgarchive.Download(downloadURL)
 	if err != nil {
 		fmt.Println("\033[31mfailed\033[0m")
 		return err
 	}
 	fmt.Println("\033[32mdone\033[0m")
+
+	defer file.Close()
 
 	// Create default profile before install so Windows can place its BepInEx tree
 	// into the profile-local directory layout.
@@ -100,7 +103,7 @@ func runInit(cmd *cobra.Command, args []string) error {
 	fmt.Println("\033[32mdone\033[0m")
 
 	fmt.Print("Installing BepInEx... ")
-	if err := bepinex.Install(paths, zipPath); err != nil {
+	if err := bepinex.Install(paths, archive); err != nil {
 		fmt.Println("\033[31mfailed\033[0m")
 		return err
 	}
@@ -132,9 +135,10 @@ func runInit(cmd *cobra.Command, args []string) error {
 
 	// Save config
 	cfg := config.Config{
-		ActiveProfile: "default",
-		ValheimPath:   valheimPath,
-		Initialized:   true,
+		ActiveProfile:  "default",
+		ValheimPath:    valheimPath,
+		BepInExVersion: version,
+		Initialized:    true,
 	}
 	if err := config.Save(paths, cfg); err != nil {
 		return fmt.Errorf("failed to save config: %w", err)

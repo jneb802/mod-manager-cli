@@ -4,7 +4,7 @@ import (
 	"archive/zip"
 	"fmt"
 	"io"
-	"net/http"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,53 +12,10 @@ import (
 
 const thunderstoreDownloadURL = "https://thunderstore.io/package/download/%s/%s/%s/"
 
-// downloadModZip downloads a mod from Thunderstore into the cache directory.
-// Returns the path to the cached zip. Skips download if already cached.
-func downloadModZip(cacheDir, owner, name, version string) (zipPath string, cached bool, err error) {
-	os.MkdirAll(cacheDir, 0755)
-	filename := fmt.Sprintf("%s-%s-%s.zip", owner, name, version)
-	zipPath = filepath.Join(cacheDir, filename)
-
-	// Skip if cached
-	if _, err := os.Stat(zipPath); err == nil {
-		return zipPath, true, nil
-	}
-
-	url := fmt.Sprintf(thunderstoreDownloadURL, owner, name, version)
-	resp, err := http.Get(url)
-	if err != nil {
-		return "", false, fmt.Errorf("download failed: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != 200 {
-		return "", false, fmt.Errorf("download returned HTTP %d", resp.StatusCode)
-	}
-
-	f, err := os.Create(zipPath)
-	if err != nil {
-		return "", false, err
-	}
-	defer f.Close()
-
-	if _, err := io.Copy(f, resp.Body); err != nil {
-		os.Remove(zipPath)
-		return "", false, err
-	}
-
-	return zipPath, false, nil
-}
-
 // extractModZip extracts a Thunderstore mod zip into the BepInEx directory.
 // Uses r2modman-compatible override folder rules. Skips config/ to match
 // current push behavior (mods generate defaults on first run).
-func extractModZip(zipPath, bepDir, owner, name string) error {
-	r, err := zip.OpenReader(zipPath)
-	if err != nil {
-		return fmt.Errorf("failed to open zip: %w", err)
-	}
-	defer r.Close()
-
+func extractModZip(r *zip.Reader, bepDir, owner, name string) error {
 	modSubdir := fmt.Sprintf("%s-%s", owner, name)
 
 	type override struct {
@@ -79,6 +36,9 @@ func extractModZip(zipPath, bepDir, owner, name string) error {
 		}
 
 		fname := filepath.ToSlash(f.Name)
+		if !fs.ValidPath(fname) || strings.Contains(fname, "\\") || !filepath.IsLocal(fname) {
+			return fmt.Errorf("invalid archive path %q", fname)
+		}
 		baseName := filepath.Base(fname)
 
 		// Skip metadata
@@ -138,10 +98,10 @@ func extractZipFile(f *zip.File, destPath string) error {
 	return err
 }
 
-// removeModDirs removes a mod's directories from all BepInEx locations.
-func removeModDirs(bepDir, dirName string) {
+func installedModDirs(bepDir, dirName string) []string {
+	var paths []string
 	if dirName == "" {
-		return
+		return nil
 	}
 	// Extract the bare name for fallback matching (e.g. "FastLink" from "Azumatt-FastLink")
 	bareName := dirName
@@ -155,7 +115,7 @@ func removeModDirs(bepDir, dirName string) {
 		// Exact match
 		exact := filepath.Join(bepDir, sub, dirName)
 		if _, err := os.Stat(exact); err == nil {
-			os.RemoveAll(exact)
+			paths = append(paths, exact)
 			continue
 		}
 		// Fallback: scan for directory matching by normalized name
@@ -169,19 +129,10 @@ func removeModDirs(bepDir, dirName string) {
 			}
 			norm := normalize(e.Name())
 			if norm == normDirName || norm == normBareName {
-				os.RemoveAll(filepath.Join(bepDir, sub, e.Name()))
+				paths = append(paths, filepath.Join(bepDir, sub, e.Name()))
 				break
 			}
 		}
 	}
-}
-
-
-// agentCacheDir returns the cache directory for the agent.
-func agentCacheDir() string {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "/tmp/mmcli-agent-cache"
-	}
-	return filepath.Join(home, ".cache", "mmcli-agent")
+	return paths
 }

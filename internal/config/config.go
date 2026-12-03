@@ -18,13 +18,14 @@ type ServerEntry struct {
 }
 
 type Config struct {
+	BepInExVersion     string                 `json:"bepinex_version,omitempty"`
 	ActiveProfile      string                 `json:"active_profile"`
 	ValheimPath        string                 `json:"valheim_path"`
 	Initialized        bool                   `json:"initialized"`
 	ActiveServer       string                 `json:"active_server,omitempty"`
 	Servers            map[string]ServerEntry `json:"servers,omitempty"`
-	AnticheatSystem    string                 `json:"anticheat_system,omitempty"` // "auto", "azu", "enforcer", "" (= auto)
-	ServerManagement   *bool                  `json:"server_management,omitempty"`  // nil/true = enabled, false = disabled
+	AnticheatSystem    string                 `json:"anticheat_system,omitempty"`  // "auto", "azu", "enforcer", "" (= auto)
+	ServerManagement   *bool                  `json:"server_management,omitempty"` // nil/true = enabled, false = disabled
 	ModpackPath        string                 `json:"modpack_path,omitempty"`
 	ModpackManagement  *bool                  `json:"modpack_management,omitempty"` // nil/true = enabled, false = disabled
 	ThunderstoreToken  string                 `json:"thunderstore_token,omitempty"`
@@ -35,7 +36,6 @@ type Paths struct {
 	ConfigDir    string
 	ConfigFile   string
 	RegistryFile string
-	CacheDir     string
 	ProfilesDir  string
 	ValheimDir   string
 }
@@ -49,7 +49,6 @@ func DefaultPaths() (Paths, error) {
 		ConfigDir:    configDir,
 		ConfigFile:   filepath.Join(configDir, "config.json"),
 		RegistryFile: filepath.Join(configDir, "registry.json"),
-		CacheDir:     filepath.Join(configDir, "cache"),
 		ProfilesDir:  filepath.Join(configDir, "profiles"),
 	}, nil
 }

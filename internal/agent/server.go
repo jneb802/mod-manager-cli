@@ -5,8 +5,11 @@ import (
 	"crypto/subtle"
 	"log"
 	"net/http"
+	"os"
+	"path/filepath"
 
 	"mmcli/internal/agentapi"
+	"mmcli/internal/pkgarchive"
 )
 
 type contextKey string
@@ -22,6 +25,9 @@ func RoleFromContext(r *http.Request) string {
 }
 
 func Run(cfg AgentConfig, cfgPath, addr, version string) error {
+	if home, err := os.UserHomeDir(); err == nil {
+		pkgarchive.CleanLegacy(filepath.Join(home, ".cache", "mmcli-agent"))
+	}
 	pm := NewProcessManager(cfg)
 	if pm.TryAdopt() {
 		log.Printf("Re-adopted running Valheim server")

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/bubbletea"
 
 	"mmcli/internal/agentapi"
 )
@@ -113,7 +113,7 @@ func (m model) buildStatusItems() []statusItem {
 		tooltip: "Current mmcli version.",
 	})
 
-	bepVer := detectBepInExVersion(m.paths)
+	bepVer := detectBepInExVersion(m.paths, m.cfg.BepInExVersion)
 	if bepVer == "" {
 		bepVer = "\033[2m–\033[0m"
 	}

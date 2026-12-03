@@ -52,52 +52,12 @@ func LatestVersion() (version string, downloadURL string, err error) {
 	return pkg.Latest.VersionNumber, pkg.Latest.DownloadURL, nil
 }
 
-// Download downloads the BepInEx zip to the cache directory.
-func Download(paths config.Paths, downloadURL, version string) (string, error) {
-	os.MkdirAll(paths.CacheDir, 0755)
-	zipPath := filepath.Join(paths.CacheDir, fmt.Sprintf("BepInExPack_Valheim-%s.zip", version))
-
-	// Skip download if already cached
-	if _, err := os.Stat(zipPath); err == nil {
-		return zipPath, nil
-	}
-
-	resp, err := http.Get(downloadURL)
-	if err != nil {
-		return "", fmt.Errorf("failed to download BepInEx: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != 200 {
-		return "", fmt.Errorf("download failed with HTTP %d", resp.StatusCode)
-	}
-
-	f, err := os.Create(zipPath)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-
-	if _, err := io.Copy(f, resp.Body); err != nil {
-		os.Remove(zipPath)
-		return "", fmt.Errorf("download interrupted: %w", err)
-	}
-
-	return zipPath, nil
-}
-
 // Install extracts the BepInEx zip into the Valheim directory.
 // Strips the "BepInExPack_Valheim/" prefix and skips metadata files.
 // Removes any dangling symlinks from a previous mmcli install first.
-func Install(paths config.Paths, zipPath string) error {
+func Install(paths config.Paths, r *zip.Reader) error {
 	// Clean up dangling symlinks left from previous profile symlinks
 	removeDanglingSymlinks(paths.BepInExDir())
-
-	r, err := zip.OpenReader(zipPath)
-	if err != nil {
-		return fmt.Errorf("failed to open zip: %w", err)
-	}
-	defer r.Close()
 
 	skipFiles := map[string]bool{
 		"icon.png":      true,

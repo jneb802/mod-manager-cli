@@ -22,7 +22,7 @@ func (f versionTransport) RoundTrip(r *http.Request) (*http.Response, error) { r
 func versionFixture(t *testing.T) (config.Paths, config.Config, *config.Registry) {
 	t.Helper()
 	dir := t.TempDir()
-	paths := config.Paths{ProfilesDir: filepath.Join(dir, "profiles"), CacheDir: filepath.Join(dir, "cache"), ValheimDir: filepath.Join(dir, "game")}
+	paths := config.Paths{ConfigDir: dir, ProfilesDir: filepath.Join(dir, "profiles"), ValheimDir: filepath.Join(dir, "game")}
 	cfg := config.Config{ActiveProfile: "test"}
 	reg := config.NewRegistry()
 	original := http.DefaultTransport
