@@ -144,8 +144,10 @@ func getPackageFrom(r Registry, owner, name string) (*Package, error) {
 
 // ResolveDependencies resolves all dependencies for a package recursively.
 // Returns packages in topological order (dependencies first).
-// Skips BepInExPack_Valheim and already-installed mods.
-func ResolveDependencies(pkg *Package, installed map[string]bool) ([]DepRef, error) {
+// Skips BepInExPack_Valheim, already-installed mods, and ignored mods. ignored
+// maps an Owner-Name to the mod that replaces it ("" for none); the
+// dependencies of an ignored mod are not resolved either.
+func ResolveDependencies(pkg *Package, installed map[string]bool, ignored map[string]string) ([]DepRef, error) {
 	if len(pkg.Versions) == 0 {
 		return nil, fmt.Errorf("package %s has no versions", pkg.FullName)
 	}
@@ -167,6 +169,18 @@ func ResolveDependencies(pkg *Package, installed map[string]bool) ([]DepRef, err
 
 			// Skip already installed
 			if installed[fullName] {
+				continue
+			}
+
+			if replacement, ok := ignored[fullName]; ok {
+				if !visited[fullName] {
+					visited[fullName] = true
+					if replacement == "" {
+						fmt.Printf("  Skipping ignored dependency %s\n", fullName)
+					} else {
+						fmt.Printf("  Skipping ignored dependency %s (replaced by %s)\n", fullName, replacement)
+					}
+				}
 				continue
 			}
 

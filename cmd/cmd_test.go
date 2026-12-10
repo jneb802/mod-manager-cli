@@ -26,6 +26,7 @@ func TestAllCommandsRegistered(t *testing.T) {
 		"config",
 		"server",
 		"modpack",
+		"dep",
 	}
 
 	commands := make(map[string]bool)
@@ -148,6 +149,56 @@ func TestModpackSubcommands(t *testing.T) {
 	for _, name := range expected {
 		if !subcommands[name] {
 			t.Errorf("missing modpack subcommand: %s", name)
+		}
+	}
+}
+
+// TestDepSubcommands verifies dep has all its subcommands and flags.
+func TestDepSubcommands(t *testing.T) {
+	expected := []string{"ignore", "unignore", "list"}
+
+	subcommands := make(map[string]bool)
+	for _, cmd := range depCmd.Commands() {
+		subcommands[cmd.Name()] = true
+	}
+	for _, name := range expected {
+		if !subcommands[name] {
+			t.Errorf("missing dep subcommand: %s", name)
+		}
+	}
+	if depCmd.PersistentFlags().Lookup("profile") == nil {
+		t.Error("dep is missing --profile")
+	}
+	if depIgnoreCmd.Flags().Lookup("replaced-by") == nil {
+		t.Error("dep ignore is missing --replaced-by")
+	}
+}
+
+func TestDepName(t *testing.T) {
+	tests := []struct {
+		input   string
+		want    string
+		wantErr bool
+	}{
+		{input: "HugotheDwarf-More_and_Modified_Player_Cloth_Colliders", want: "HugotheDwarf-More_and_Modified_Player_Cloth_Colliders"},
+		{input: "HugotheDwarf-More_and_Modified_Player_Cloth_Colliders-3.1.0", want: "HugotheDwarf-More_and_Modified_Player_Cloth_Colliders"},
+		{input: "Author-My-Cool-Mod", want: "Author-My-Cool-Mod"},
+		{input: "Author-My-Cool-Mod-1.0.0", want: "Author-My-Cool-Mod"},
+		{input: "NoDash", wantErr: true},
+		{input: "Owner-", wantErr: true},
+		{input: "-Name", wantErr: true},
+		{input: "Owner-1.0.0", want: "Owner-1.0.0"},
+	}
+	for _, tt := range tests {
+		got, err := depName(tt.input)
+		if tt.wantErr {
+			if err == nil {
+				t.Errorf("depName(%q) = %q, want error", tt.input, got)
+			}
+			continue
+		}
+		if err != nil || got != tt.want {
+			t.Errorf("depName(%q) = %q, %v; want %q", tt.input, got, err, tt.want)
 		}
 	}
 }
