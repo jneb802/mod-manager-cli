@@ -275,6 +275,45 @@ func TestLoadSaveRegistry(t *testing.T) {
 	}
 }
 
+func TestRegistryIgnoreDependency(t *testing.T) {
+	tmp := t.TempDir()
+	p := Paths{
+		ConfigDir:    tmp,
+		RegistryFile: filepath.Join(tmp, "registry.json"),
+	}
+
+	reg := NewRegistry()
+	reg.EnsureProfile("default")
+	reg.IgnoreDependency("default", "A-Cloth", "local-Cape")
+	reg.IgnoreDependency("default", "B-Other", "")
+	if err := SaveRegistry(p, reg); err != nil {
+		t.Fatalf("SaveRegistry failed: %v", err)
+	}
+
+	loaded, err := LoadRegistry(p)
+	if err != nil {
+		t.Fatalf("LoadRegistry failed: %v", err)
+	}
+	ignored := loaded.GetSettings("default").IgnoredDependencies
+	if len(ignored) != 2 || ignored["A-Cloth"] != "local-Cape" || ignored["B-Other"] != "" {
+		t.Fatalf("ignored = %v, want A-Cloth=local-Cape and B-Other", ignored)
+	}
+	if len(loaded.GetSettings("other").IgnoredDependencies) != 0 {
+		t.Fatal("ignored dependencies leaked into another profile")
+	}
+
+	if !loaded.UnignoreDependency("default", "A-Cloth") {
+		t.Fatal("UnignoreDependency(A-Cloth) = false, want true")
+	}
+	if loaded.UnignoreDependency("default", "A-Cloth") {
+		t.Fatal("second UnignoreDependency(A-Cloth) = true, want false")
+	}
+	loaded.UnignoreDependency("default", "B-Other")
+	if loaded.GetSettings("default").IgnoredDependencies != nil {
+		t.Fatal("empty ignored dependencies should be nil so the JSON field is omitted")
+	}
+}
+
 func TestLoadRegistryNotExist(t *testing.T) {
 	p := Paths{RegistryFile: "/nonexistent/path/registry.json"}
 	reg, err := LoadRegistry(p)

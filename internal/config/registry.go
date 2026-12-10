@@ -36,13 +36,17 @@ func (m ModEntry) FullName() string {
 	return fmt.Sprintf("%s-%s", m.Owner, m.Name)
 }
 
-// ProfileSettings stores per-profile configuration (server, modpack, anticheat).
+// ProfileSettings stores per-profile configuration (server, modpack, anticheat,
+// ignored dependencies).
 type ProfileSettings struct {
 	Server            string `json:"server,omitempty"`              // key into Config.Servers
 	ServerManagement  *bool  `json:"server_management,omitempty"`   // nil = enabled
 	ModpackPath       string `json:"modpack_path,omitempty"`
 	ModpackManagement *bool  `json:"modpack_management,omitempty"`  // nil = enabled
 	AnticheatSystem   string `json:"anticheat_system,omitempty"`    // "auto", "azu", "enforcer", ""
+	// IgnoredDependencies maps an Owner-Name dependency that installs must
+	// skip to the mod that replaces it ("" when nothing replaces it).
+	IgnoredDependencies map[string]string `json:"ignored_dependencies,omitempty"`
 }
 
 // ServerManagementEnabled returns true if server management is enabled (default: true).
@@ -113,6 +117,32 @@ func (r *Registry) GetSettings(profile string) ProfileSettings {
 // SetSettings stores the profile settings for the given profile.
 func (r *Registry) SetSettings(profile string, ps ProfileSettings) {
 	r.Settings[profile] = ps
+}
+
+// IgnoreDependency makes installs in profile skip the Owner-Name dependency
+// name. replacement names the mod that replaces it ("" for none).
+func (r *Registry) IgnoreDependency(profile, name, replacement string) {
+	ps := r.GetSettings(profile)
+	if ps.IgnoredDependencies == nil {
+		ps.IgnoredDependencies = make(map[string]string)
+	}
+	ps.IgnoredDependencies[name] = replacement
+	r.SetSettings(profile, ps)
+}
+
+// UnignoreDependency removes name from the ignored dependencies of profile.
+// Returns false if name was not ignored.
+func (r *Registry) UnignoreDependency(profile, name string) bool {
+	ps := r.GetSettings(profile)
+	if _, ok := ps.IgnoredDependencies[name]; !ok {
+		return false
+	}
+	delete(ps.IgnoredDependencies, name)
+	if len(ps.IgnoredDependencies) == 0 {
+		ps.IgnoredDependencies = nil
+	}
+	r.SetSettings(profile, ps)
+	return true
 }
 
 func (r *Registry) GetMod(profile, fullName string) (ModEntry, bool) {

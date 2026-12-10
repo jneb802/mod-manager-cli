@@ -71,7 +71,7 @@ func InstallVersion(paths config.Paths, cfg config.Config, reg *config.Registry,
 		installed[name] = true
 	}
 
-	deps, err := thunderstore.ResolveDependencies(pkg, installed)
+	deps, err := thunderstore.ResolveDependencies(pkg, installed, reg.GetSettings(profile).IgnoredDependencies)
 	if err != nil {
 		return fmt.Errorf("failed to resolve dependencies: %w", err)
 	}
