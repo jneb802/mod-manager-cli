@@ -4,7 +4,7 @@
 
 # mmcli
 
-A command-line Valheim mod manager for macOS and Linux. Installs mods from [Thunderstore](https://thunderstore.io/c/valheim/), manages profiles, and launches the game with BepInEx.
+A command-line Valheim mod manager for macOS and Linux. Installs mods from [Thunderstore](https://thunderstore.io/c/valheim/) and [Hexium](https://valheim.hexium.gg), manages profiles, and launches the game with BepInEx.
 
 ## Install
 
@@ -82,6 +82,34 @@ mmcli install RandyKnapp-EpicLoot
 ```
 
 Dependencies are resolved and installed automatically.
+
+Both Thunderstore and Hexium are searched, so mods that are only published on
+one of them install the same way. A package URL from either site works too:
+
+```
+mmcli install https://thunderstore.io/c/valheim/p/RandyKnapp/EpicLoot/
+mmcli install https://valheim.hexium.gg/mods/Azumatt/AzuAutoStore
+```
+
+When both registries carry a mod, the higher version is used, so
+`mmcli check-updates` reports a newer Hexium build of a mod that also exists on
+Thunderstore.
+
+### Ignoring a Dependency
+
+A profile can skip a dependency that a mod declares, for example when another
+mod replaces it. Install and update then do not install the ignored mod or its
+own dependencies. An explicit `mmcli install <mod>` still installs it.
+
+```
+mmcli dep ignore HugotheDwarf-More_and_Modified_Player_Cloth_Colliders --replaced-by local-PlayerCapeColliders
+mmcli dep list                    # show ignored dependencies (--json for scripts)
+mmcli dep unignore <Owner-Name>   # install it again with the next install or update
+```
+
+The setting is stored per profile. The commands act on the active profile, or
+on the profile given with `--profile <name>`. `dep ignore` does not remove a
+copy that is already installed; run `mmcli remove <Owner-Name>` for that.
 
 ## Managing Mods
 

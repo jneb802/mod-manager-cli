@@ -2,6 +2,7 @@ package bepinex
 
 import (
 	"archive/zip"
+	"bytes"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -29,14 +30,10 @@ arch=""
             "$executable_path" "$@"
 `
 
-func writeZip(t *testing.T, files map[string]string) string {
+func testArchive(t *testing.T, files map[string]string) *zip.Reader {
 	t.Helper()
-	zipPath := filepath.Join(t.TempDir(), "pack.zip")
-	f, err := os.Create(zipPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	w := zip.NewWriter(f)
+	var buf bytes.Buffer
+	w := zip.NewWriter(&buf)
 	for name, body := range files {
 		fw, err := w.Create(name)
 		if err != nil {
@@ -49,10 +46,19 @@ func writeZip(t *testing.T, files map[string]string) string {
 	if err := w.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.Close(); err != nil {
+	r, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	if err != nil {
 		t.Fatal(err)
 	}
-	return zipPath
+	return r
+}
+
+func TestInstallRejectsParentPath(t *testing.T) {
+	paths := config.Paths{ValheimDir: filepath.Join(t.TempDir(), "game")}
+	archive := testArchive(t, map[string]string{"BepInExPack_Valheim/../outside": "bad"})
+	if err := Install(paths, archive, nil); err == nil {
+		t.Fatal("accepted a path outside the game directory")
+	}
 }
 
 func readFile(t *testing.T, path string) string {
@@ -101,7 +107,7 @@ func TestInstallKeepsBepInExConfigAndRemovesLegacyDoorstop(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	zipPath := writeZip(t, map[string]string{
+	archive := testArchive(t, map[string]string{
 		"manifest.json": "{}",
 		"BepInExPack_Valheim/start_game_bepinex.sh":               startScript,
 		"BepInExPack_Valheim/doorstop_libs/libdoorstop_x64.dylib": "universal doorstop",
@@ -109,7 +115,7 @@ func TestInstallKeepsBepInExConfigAndRemovesLegacyDoorstop(t *testing.T) {
 		"BepInExPack_Valheim/BepInEx/config/BepInEx.cfg":          "pack defaults",
 	})
 
-	if err := Install(paths, zipPath, nil); err != nil {
+	if err := Install(paths, archive, nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -143,11 +149,11 @@ func TestInstallWritesDefaultBepInExConfig(t *testing.T) {
 		t.Skip("Windows installs the BepInEx tree into profiles")
 	}
 	paths := config.Paths{ValheimDir: t.TempDir()}
-	zipPath := writeZip(t, map[string]string{
+	archive := testArchive(t, map[string]string{
 		"BepInExPack_Valheim/BepInEx/config/BepInEx.cfg": "pack defaults",
 	})
 
-	if err := Install(paths, zipPath, nil); err != nil {
+	if err := Install(paths, archive, nil); err != nil {
 		t.Fatal(err)
 	}
 

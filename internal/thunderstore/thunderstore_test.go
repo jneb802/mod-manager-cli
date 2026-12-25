@@ -272,3 +272,27 @@ func TestDefZero(t *testing.T) {
 		}
 	}
 }
+
+// TestResolveDependenciesSkipsIgnored checks that ignored, installed and
+// BepInExPack dependencies are skipped without a registry request.
+func TestResolveDependenciesSkipsIgnored(t *testing.T) {
+	pkg := &Package{
+		FullName: "Dreanegade-Eternal_Legends",
+		Versions: []Version{{Dependencies: []string{
+			"denikson-BepInExPack_Valheim-5.4.2333",
+			"HugotheDwarf-More_and_Modified_Player_Cloth_Colliders-3.1.0",
+			"ValheimModding-Jotunn-2.30.3",
+			"HugotheDwarf-More_and_Modified_Player_Cloth_Colliders-3.1.0",
+		}}},
+	}
+	installed := map[string]bool{"ValheimModding-Jotunn": true}
+	ignored := map[string]string{"HugotheDwarf-More_and_Modified_Player_Cloth_Colliders": "local-PlayerCapeColliders"}
+
+	deps, err := ResolveDependencies(pkg, installed, ignored)
+	if err != nil {
+		t.Fatalf("ResolveDependencies failed: %v", err)
+	}
+	if len(deps) != 0 {
+		t.Fatalf("deps = %+v, want none", deps)
+	}
+}

@@ -52,40 +52,6 @@ func LatestVersion() (version string, downloadURL string, err error) {
 	return pkg.Latest.VersionNumber, pkg.Latest.DownloadURL, nil
 }
 
-// Download downloads the BepInEx zip to the cache directory.
-func Download(paths config.Paths, downloadURL, version string) (string, error) {
-	os.MkdirAll(paths.CacheDir, 0755)
-	zipPath := filepath.Join(paths.CacheDir, fmt.Sprintf("BepInExPack_Valheim-%s.zip", version))
-
-	// Skip download if already cached
-	if _, err := os.Stat(zipPath); err == nil {
-		return zipPath, nil
-	}
-
-	resp, err := http.Get(downloadURL)
-	if err != nil {
-		return "", fmt.Errorf("failed to download BepInEx: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != 200 {
-		return "", fmt.Errorf("download failed with HTTP %d", resp.StatusCode)
-	}
-
-	f, err := os.Create(zipPath)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-
-	if _, err := io.Copy(f, resp.Body); err != nil {
-		os.Remove(zipPath)
-		return "", fmt.Errorf("download interrupted: %w", err)
-	}
-
-	return zipPath, nil
-}
-
 // legacyDoorstopLib is the root-level Doorstop library that BepInExPack shipped
 // for macOS before 5.4.2360. It was x86_64 only, which is why mmcli used to
 // force Rosetta.
@@ -101,15 +67,9 @@ var macDoorstopLib = filepath.Join("doorstop_libs", "libdoorstop_x64.dylib")
 // An existing BepInEx.cfg is kept so re-installing does not reset the user's
 // BepInEx settings. On Windows the BepInEx/ tree is written into each of the
 // given profiles; other platforms ignore profiles.
-func Install(paths config.Paths, zipPath string, profiles []string) error {
+func Install(paths config.Paths, r *zip.Reader, profiles []string) error {
 	// Clean up dangling symlinks left from previous profile symlinks
 	removeDanglingSymlinks(paths.BepInExDir())
-
-	r, err := zip.OpenReader(zipPath)
-	if err != nil {
-		return fmt.Errorf("failed to open zip: %w", err)
-	}
-	defer r.Close()
 
 	skipFiles := map[string]bool{
 		"icon.png":      true,
@@ -131,6 +91,9 @@ func Install(paths config.Paths, zipPath string, profiles []string) error {
 
 		if name == "" {
 			continue
+		}
+		if !filepath.IsLocal(name) || strings.Contains(name, `\`) {
+			return fmt.Errorf("invalid BepInEx archive path %q", name)
 		}
 
 		// Rename start_game_bepinex.sh to run_bepinex.sh so PatchRunScript

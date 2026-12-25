@@ -955,7 +955,10 @@ func TestRemoveModDirs(t *testing.T) {
 		os.WriteFile(filepath.Join(dir, "test.dll"), []byte("dll"), 0644)
 	}
 
-	removeModDirs(bepDir, "Author-TestMod")
+	h := Handlers{cfg: AgentConfig{ValheimDir: tmp}}
+	if err := h.changeMod(agentapi.ModManageRequest{Action: "remove", Mod: agentapi.ManifestMod{DirName: "Author-TestMod"}}); err != nil {
+		t.Fatal(err)
+	}
 
 	// All should be gone
 	for _, sub := range []string{"plugins", "patchers", "monomod", "core"} {

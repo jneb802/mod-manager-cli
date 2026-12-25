@@ -17,15 +17,17 @@ import (
 
 	"mmcli/internal/agentapi"
 	"mmcli/internal/cfgfile"
+	"mmcli/internal/operation"
+	"mmcli/internal/pkgarchive"
 )
 
 type Handlers struct {
-	cfg              AgentConfig
-	cfgPath          string
-	pm               *ProcessManager
-	st               *StateTracker
-	version          string
-	lastAPIPlugins   []ModAPIPlugin // cached last successful mod API response
+	cfg            AgentConfig
+	cfgPath        string
+	pm             *ProcessManager
+	st             *StateTracker
+	version        string
+	lastAPIPlugins []ModAPIPlugin // cached last successful mod API response
 }
 
 func NewHandlers(cfg AgentConfig, cfgPath string, pm *ProcessManager, st *StateTracker, version string) *Handlers {
@@ -572,6 +574,7 @@ func (h *Handlers) HandleModsModeration(w http.ResponseWriter, r *http.Request) 
 }
 
 func (h *Handlers) HandleModsManage(w http.ResponseWriter, r *http.Request) {
+
 	var req agentapi.ModManageRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
@@ -583,26 +586,67 @@ func (h *Handlers) HandleModsManage(w http.ResponseWriter, r *http.Request) {
 		req.Mod.DirName = req.Mod.Owner + "-" + req.Mod.Name
 	}
 
+	if !filepath.IsLocal(req.Mod.DirName) || filepath.Base(req.Mod.DirName) != req.Mod.DirName || req.Mod.DirName == "." {
+		writeError(w, http.StatusBadRequest, "invalid mod directory")
+		return
+	}
+	if req.Action != "add" && req.Action != "update" && req.Action != "remove" {
+		writeError(w, http.StatusBadRequest, "unknown action: "+req.Action)
+		return
+	}
+	if err := h.changeMod(req); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, agentapi.ActionResponse{OK: true, Message: fmt.Sprintf("%s %s", req.Action, req.Mod.DirName)})
+}
+func (h *Handlers) changeMod(req agentapi.ModManageRequest) (err error) {
 	bepDir := h.cfg.BepInExDir()
 	manifestPath := h.cfg.ActiveManifestPath()
 
+	work, err := operation.Begin(bepDir)
+	if err != nil {
+		return err
+	}
+	defer work.Finish(&err)
 	var manifest agentapi.PushManifest
 	if data, err := os.ReadFile(manifestPath); err == nil {
-		json.Unmarshal(data, &manifest)
+		if err := json.Unmarshal(data, &manifest); err != nil {
+			return err
+		}
+	} else if !os.IsNotExist(err) {
+		return err
 	}
 
 	switch req.Action {
 	case "add", "update":
-		cacheDir := agentCacheDir()
-		zipPath, _, err := downloadModZip(cacheDir, req.Mod.Owner, req.Mod.Name, req.Mod.Version)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "download failed: "+err.Error())
-			return
+		name := req.Mod.Owner + "-" + req.Mod.Name
+		if !filepath.IsLocal(name) || filepath.Base(name) != name {
+			return fmt.Errorf("invalid package name")
 		}
-		removeModDirs(bepDir, req.Mod.DirName)
-		if err := extractModZip(zipPath, bepDir, req.Mod.Owner, req.Mod.Name); err != nil {
-			writeError(w, http.StatusInternalServerError, "extract failed: "+err.Error())
-			return
+		archive, file, err := pkgarchive.Download(fmt.Sprintf(thunderstoreDownloadURL, req.Mod.Owner, req.Mod.Name, req.Mod.Version))
+		if err != nil {
+			return err
+		}
+		defer file.Close()
+		if err := extractModZip(archive, work.Dir, req.Mod.Owner, req.Mod.Name); err != nil {
+			return err
+		}
+		for _, path := range installedModDirs(bepDir, req.Mod.DirName) {
+			if err := work.Replace("", path); err != nil {
+				return err
+			}
+		}
+		for _, sub := range []string{"plugins", "patchers", "core", "monomod"} {
+			source := filepath.Join(work.Dir, sub, name)
+			if _, err := os.Stat(source); os.IsNotExist(err) {
+				continue
+			} else if err != nil {
+				return err
+			}
+			if err := work.Replace(source, filepath.Join(bepDir, sub, name)); err != nil {
+				return err
+			}
 		}
 
 		// Update manifest
@@ -622,7 +666,11 @@ func (h *Handlers) HandleModsManage(w http.ResponseWriter, r *http.Request) {
 		}
 
 	case "remove":
-		removeModDirs(bepDir, req.Mod.DirName)
+		for _, path := range installedModDirs(bepDir, req.Mod.DirName) {
+			if err := work.Replace("", path); err != nil {
+				return err
+			}
+		}
 		for i := range manifest.Mods {
 			if manifest.Mods[i].DirName == req.Mod.DirName {
 				manifest.Mods = append(manifest.Mods[:i], manifest.Mods[i+1:]...)
@@ -630,17 +678,16 @@ func (h *Handlers) HandleModsManage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 
-	default:
-		writeError(w, http.StatusBadRequest, "unknown action: "+req.Action)
-		return
 	}
-
-	if data, err := json.MarshalIndent(manifest, "", "  "); err == nil {
-		os.WriteFile(manifestPath, data, 0644)
+	data, err := json.MarshalIndent(manifest, "", "  ")
+	if err != nil {
+		return err
 	}
-
-	log.Printf("ModManage: %s %s", req.Action, req.Mod.DirName)
-	writeJSON(w, http.StatusOK, agentapi.ActionResponse{OK: true, Message: fmt.Sprintf("%s %s", req.Action, req.Mod.DirName)})
+	source := filepath.Join(work.Dir, "manifest.json")
+	if err := os.WriteFile(source, data, 0644); err != nil {
+		return err
+	}
+	return work.Replace(source, manifestPath)
 }
 
 func (h *Handlers) HandleLogs(w http.ResponseWriter, r *http.Request) {

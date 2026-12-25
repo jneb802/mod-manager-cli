@@ -61,7 +61,7 @@ func runInit(cmd *cobra.Command, args []string) error {
 
 	// Create directory structure
 	fmt.Print("Creating mmcli directories... ")
-	for _, dir := range []string{paths.ConfigDir, paths.CacheDir, paths.ProfilesDir} {
+	for _, dir := range []string{paths.ConfigDir, paths.ProfilesDir} {
 		if err := os.MkdirAll(dir, 0755); err != nil {
 			fmt.Println("\033[31mfailed\033[0m")
 			return fmt.Errorf("failed to create %s: %w", dir, err)

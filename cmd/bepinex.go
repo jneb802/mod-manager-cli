@@ -8,6 +8,7 @@ import (
 
 	"mmcli/internal/bepinex"
 	"mmcli/internal/config"
+	"mmcli/internal/pkgarchive"
 	"mmcli/internal/platform"
 	"mmcli/internal/profile"
 )
@@ -83,15 +84,16 @@ func installBepInEx(paths config.Paths, profiles []string) (string, error) {
 	fmt.Printf("\033[32mv%s\033[0m\n", version)
 
 	fmt.Print("Downloading BepInEx... ")
-	zipPath, err := bepinex.Download(paths, downloadURL, version)
+	archive, file, err := pkgarchive.Download(downloadURL)
 	if err != nil {
 		fmt.Println("\033[31mfailed\033[0m")
 		return "", err
 	}
 	fmt.Println("\033[32mdone\033[0m")
 
+	defer file.Close()
 	fmt.Print("Installing BepInEx... ")
-	if err := bepinex.Install(paths, zipPath, profiles); err != nil {
+	if err := bepinex.Install(paths, archive, profiles); err != nil {
 		fmt.Println("\033[31mfailed\033[0m")
 		return "", err
 	}

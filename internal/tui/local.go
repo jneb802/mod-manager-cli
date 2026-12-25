@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/bubbletea"
 
 	"mmcli/internal/agentapi"
 	"mmcli/internal/client"
@@ -571,31 +571,16 @@ func preflightCheck(localMods []config.ModEntry, serverMods []agentapi.ModInfo) 
 	return warnings
 }
 
-// detectBepInExVersion returns the BepInExPack version recorded at install time.
-// Installs from older mmcli releases did not record it, so fall back to the
-// cached BepInExPack zip name.
-func detectBepInExVersion(paths config.Paths, cfg config.Config) string {
-	if cfg.BepInExVersion != "" {
-		return cfg.BepInExVersion
-	}
-	entries, err := os.ReadDir(paths.CacheDir)
-	if err != nil {
-		return ""
-	}
-	for _, e := range entries {
-		name := e.Name()
-		if strings.HasPrefix(name, "BepInExPack_Valheim-") && strings.HasSuffix(name, ".zip") {
-			ver := strings.TrimPrefix(name, "BepInExPack_Valheim-")
-			ver = strings.TrimSuffix(ver, ".zip")
-			return ver
-		}
+func detectBepInExVersion(paths config.Paths, version string) string {
+	if version == "" {
+		version = "installed"
 	}
 	if _, err := os.Stat(paths.BepInExDir()); err == nil {
-		return "installed"
+		return version
 	}
 	if runtime.GOOS == "windows" {
 		if _, err := os.Stat(filepath.Join(paths.ValheimDir, "winhttp.dll")); err == nil {
-			return "installed"
+			return version
 		}
 	}
 	return ""
